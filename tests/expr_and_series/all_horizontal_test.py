@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 from contextlib import nullcontext as does_not_raise
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from packaging.version import Version as PkgVersion
 
 import narwhals as nw
-from tests.utils import POLARS_VERSION, Constructor, ConstructorEager, assert_equal_data
+from narwhals.dependencies import is_narwhals_lazyframe
+from narwhals.testing import assert_frame_equal
+from tests.utils import POLARS_VERSION
+
+if TYPE_CHECKING:
+    from tests.utils import Constructor, ConstructorEager
 
 
 def test_allh(constructor: Constructor) -> None:
@@ -16,7 +21,10 @@ def test_allh(constructor: Constructor) -> None:
     result = df.select(all=nw.all_horizontal("a", nw.col("b"), ignore_nulls=True))
 
     expected = {"all": [False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_all_ignore_nulls(constructor: Constructor) -> None:
@@ -28,7 +36,10 @@ def test_all_ignore_nulls(constructor: Constructor) -> None:
     df = nw.from_native(constructor(data))
     result = df.select(any=nw.all_horizontal("a", "b", ignore_nulls=True))
     expected = [True, True, False]
-    assert_equal_data(result, {"any": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"any": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_allh_kleene(constructor: Constructor, request: pytest.FixtureRequest) -> None:
@@ -49,7 +60,10 @@ def test_allh_kleene(constructor: Constructor, request: pytest.FixtureRequest) -
     with context:
         result = df.select(all=nw.all_horizontal("a", "b", ignore_nulls=False))
         expected = [True, None, False]
-        assert_equal_data(result, {"all": expected})
+        if is_narwhals_lazyframe(result):
+            result = result.collect()
+        expected_frame = nw.from_dict({"all": expected}, backend=result.implementation)
+        assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_anyh_dask(constructor: Constructor) -> None:
@@ -62,17 +76,26 @@ def test_anyh_dask(constructor: Constructor) -> None:
     df = nw.from_native(dd.from_pandas(pd.DataFrame(data, dtype="Boolean[pyarrow]")))
     result = df.select(all=nw.all_horizontal("a", "b", ignore_nulls=True))
     expected: list[bool | None] = [True, True, False]
-    assert_equal_data(result, {"all": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"all": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     result = df.select(all=nw.all_horizontal("a", "b", ignore_nulls=False))
     expected = [True, None, False]
-    assert_equal_data(result, {"all": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"all": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
     # No nulls, NumPy-backed
     data = {"a": [True, True, False], "b": [True, False, False]}
     df = nw.from_native(dd.from_pandas(pd.DataFrame(data)))
     result = df.select(all=nw.all_horizontal("a", "b", ignore_nulls=True))
     expected = [True, False, False]
-    assert_equal_data(result, {"all": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"all": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_allh_series(constructor_eager: ConstructorEager) -> None:
@@ -81,7 +104,10 @@ def test_allh_series(constructor_eager: ConstructorEager) -> None:
     result = df.select(all=nw.all_horizontal(df["a"], df["b"], ignore_nulls=True))
 
     expected = {"all": [False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_allh_all(constructor: Constructor) -> None:
@@ -89,10 +115,16 @@ def test_allh_all(constructor: Constructor) -> None:
     df = nw.from_native(constructor(data))
     result = df.select(all=nw.all_horizontal(nw.all(), ignore_nulls=True))
     expected = {"all": [False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     result = df.select(nw.all_horizontal(nw.all(), ignore_nulls=True))
     expected = {"a": [False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_allh_nth(constructor: Constructor) -> None:
@@ -102,10 +134,16 @@ def test_allh_nth(constructor: Constructor) -> None:
     df = nw.from_native(constructor(data))
     result = df.select(nw.all_horizontal(nw.nth(0, 1), ignore_nulls=True))
     expected = {"a": [False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     result = df.select(nw.all_horizontal(nw.col("a"), nw.nth(0), ignore_nulls=True))
     expected = {"a": [False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_allh_iterator(constructor: Constructor) -> None:
@@ -119,14 +157,34 @@ def test_allh_iterator(constructor: Constructor) -> None:
     expected = {"a": [3], "b": ["b"]}
 
     eager = nw.all_horizontal(list(iter_eq(expr_items)), ignore_nulls=True)
-    assert_equal_data(df.filter(eager), expected)
+    result = df.filter(eager)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     unpacked = nw.all_horizontal(*iter_eq(expr_items), ignore_nulls=True)
-    assert_equal_data(df.filter(unpacked), expected)
+    result = df.filter(unpacked)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     lazy = nw.all_horizontal(iter_eq(expr_items), ignore_nulls=True)
 
-    assert_equal_data(df.filter(lazy), expected)
-    assert_equal_data(df.filter(lazy), expected)
-    assert_equal_data(df.filter(lazy), expected)
+    result = df.filter(lazy)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
+    result = df.filter(lazy)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
+    result = df.filter(lazy)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_horizontal_expressions_empty(constructor: Constructor) -> None:
