@@ -6,13 +6,12 @@ import pytest
 from packaging.version import Version as PkgVersion
 
 import narwhals as nw
-from tests.utils import (
-    PANDAS_VERSION,
-    POLARS_VERSION,
-    Constructor,
-    assert_equal_data,
-    uses_pyarrow_backend,
-)
+from narwhals.dependencies import is_narwhals_lazyframe
+from narwhals.testing import assert_frame_equal
+from tests.utils import PANDAS_VERSION, POLARS_VERSION, uses_pyarrow_backend
+
+if TYPE_CHECKING:
+    from tests.utils import Constructor
 
 pytest.importorskip("pyarrow")
 
@@ -54,7 +53,12 @@ def test_concat_str(
         .sort("a")
         .select("full_sentence")
     )
-    assert_equal_data(result, {"full_sentence": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(
+        {"full_sentence": expected}, backend=result.implementation
+    )
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     result = (
         df.select(
             nw.col("a").alias("a_original"),
@@ -69,20 +73,30 @@ def test_concat_str(
         .sort("a_original")
         .select("a")
     )
-    assert_equal_data(result, {"a": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"a": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_concat_str_with_lit(constructor: Constructor) -> None:
     df = nw.from_native(constructor({"a": ["cat", "dog", "pig"]}))
     result = df.with_columns(b=nw.concat_str("a", nw.lit("ab")))
     expected = {"a": ["cat", "dog", "pig"], "b": ["catab", "dogab", "pigab"]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_concat_str_single_input(constructor: Constructor) -> None:
     df = nw.from_native(constructor({"i": [0, 1], "b": ["a", None]}))
     result = df.select("i", nw.concat_str("b", separator=" ").alias("r")).sort("i")
-    assert_equal_data(result.select("r"), {"r": ["a", None]})
+    result = result.select("r")
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"r": ["a", None]}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_concat_str_nullable_boolean(
@@ -99,7 +113,12 @@ def test_concat_str_nullable_boolean(
         request.applymarker(pytest.mark.xfail(reason="object-dtype bools"))
     df = nw.from_native(constructor({"bo": [True, None], "b": ["x", "y"]}))
     result = df.select(nw.concat_str(["bo", "b"], separator=" ").alias("out"))
-    assert_equal_data(result, {"out": ["true x", None]})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(
+        {"out": ["true x", None]}, backend=result.implementation
+    )
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize("ignore_nulls", [True, False])
@@ -110,7 +129,13 @@ def test_concat_str_boolean(constructor: Constructor, *, ignore_nulls: bool) -> 
     result = df.with_columns(
         out=nw.concat_str("bo", "s", separator="-", ignore_nulls=ignore_nulls)
     ).sort("i")
-    assert_equal_data(result.select("out"), {"out": ["true-True", "false-False"]})
+    result = result.select("out")
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(
+        {"out": ["true-True", "false-False"]}, backend=result.implementation
+    )
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize("dtype", ["boolean", "bool[pyarrow]"])
@@ -140,7 +165,11 @@ def test_concat_str_dask_nullable_boolean(
     result = df.with_columns(
         out=nw.concat_str("bo", "s", separator="-", ignore_nulls=ignore_nulls)
     ).sort("i")
-    assert_equal_data(result.select("out"), {"out": expected})
+    result = result.select("out")
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"out": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize("ignore_nulls", [True, False])
@@ -150,7 +179,13 @@ def test_concat_str_boolean_lit(constructor: Constructor, *, ignore_nulls: bool)
     result = df.with_columns(
         out=nw.concat_str(nw.lit(True), "s", separator="-", ignore_nulls=ignore_nulls)
     ).sort("i")
-    assert_equal_data(result.select("out"), {"out": ["true-x", "true-y"]})
+    result = result.select("out")
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(
+        {"out": ["true-x", "true-y"]}, backend=result.implementation
+    )
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize(
@@ -209,9 +244,15 @@ def test_concat_str_with_large_string() -> None:
         "item": ["axe", "saw"],
         "store_item": ["foo-axe", "bar-saw"],
     }
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     result = nw.from_native(native_pd).with_columns(expr)
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
     expr = nw.concat_str("store", nw.lit("item"), separator="-").alias("store_item")
     result = nw.from_native(native_pa).with_columns(expr)
@@ -220,9 +261,15 @@ def test_concat_str_with_large_string() -> None:
         "item": ["axe", "saw"],
         "store_item": ["foo-item", "bar-item"],
     }
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
     result = nw.from_native(native_pd).with_columns(expr)
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize(
@@ -260,9 +307,13 @@ def test_concat_str_with_lit_and_nulls(
     df = nw.from_native(constructor(data))
     expr = nw.concat_str(*exprs, separator="-", ignore_nulls=ignore_nulls).alias("r")
     result = df.select("a", expr).sort("a")
-    assert_equal_data(
-        result.select("r"), {"r": expected if ignore_nulls else expected_nulls}
+    result = result.select("r")
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(
+        {"r": expected if ignore_nulls else expected_nulls}, backend=result.implementation
     )
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize(
@@ -286,4 +337,7 @@ def test_concat_str_nulls_in_every_position(
     df = nw.from_native(constructor(data))
     expr = nw.concat_str("a", "b", "c", separator="-", ignore_nulls=ignore_nulls)
     result = df.with_columns(expr).sort("i").select("a")
-    assert_equal_data(result, {"a": expected})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict({"a": expected}, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
