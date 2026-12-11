@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 import narwhals as nw
-from tests.utils import Constructor, ConstructorEager, assert_equal_data
+from narwhals.dependencies import is_narwhals_lazyframe
+from narwhals.testing import assert_frame_equal
+
+if TYPE_CHECKING:
+    from tests.utils import Constructor, ConstructorEager
 
 
 def test_coalesce_numeric(constructor: Constructor) -> None:
@@ -19,7 +25,11 @@ def test_coalesce_numeric(constructor: Constructor) -> None:
         explicit_lit=nw.coalesce("a", "b", "c", nw.lit(-1)),
     )
     expected = {"no_lit": [0, None, 3, 5, 3], "explicit_lit": [0, -1, 3, 5, 3]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    assert_frame_equal(
+        result, nw.from_dict(expected, backend=result.implementation), check_dtypes=False
+    )
 
 
 def test_coalesce_strings(constructor: Constructor) -> None:
@@ -38,7 +48,11 @@ def test_coalesce_strings(constructor: Constructor) -> None:
         "no_lit": ["0", None, "3", "5", "3"],
         "explicit_lit": ["0", "xyz", "3", "5", "3"],
     }
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    assert_frame_equal(
+        result, nw.from_dict(expected, backend=result.implementation), check_dtypes=False
+    )
 
 
 def test_coalesce_series(constructor_eager: ConstructorEager) -> None:
@@ -51,7 +65,11 @@ def test_coalesce_series(constructor_eager: ConstructorEager) -> None:
 
     result = df.select(result=nw.coalesce("a", "b", df["c"]))
     expected = {"result": ["0", None, "3", "5", "3"]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    assert_frame_equal(
+        result, nw.from_dict(expected, backend=result.implementation), check_dtypes=False
+    )
 
 
 def test_coalesce_raises_non_expr(constructor: Constructor) -> None:
@@ -85,4 +103,8 @@ def test_coalesce_multi_output(
     )
     result = df.select(nw.coalesce(nw.all()))
     expected = {"col1": [True, False, False, False, True]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    assert_frame_equal(
+        result, nw.from_dict(expected, backend=result.implementation), check_dtypes=False
+    )
