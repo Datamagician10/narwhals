@@ -7,6 +7,8 @@ import pytest
 from packaging.version import Version as PkgVersion
 
 import narwhals as nw
+from narwhals.dependencies import is_narwhals_lazyframe
+from narwhals.testing import assert_frame_equal
 from tests.utils import (
     CUDF_VERSION,
     DASK_VERSION,
@@ -14,13 +16,12 @@ from tests.utils import (
     PANDAS_VERSION,
     POLARS_VERSION,
     PYARROW_VERSION,
-    Constructor,
-    assert_equal_data,
 )
 
 if TYPE_CHECKING:
     from narwhals.dtypes import DType
     from narwhals.typing import IntoDType, PythonLiteral
+    from tests.utils import Constructor
 
 
 @pytest.mark.parametrize(
@@ -35,7 +36,10 @@ def test_lit(
     df = nw.from_native(df_raw).lazy()
     result = df.with_columns(nw.lit(2, dtype).alias("lit"))
     expected = {"a": [1, 3, 2], "b": [4, 4, 6], "z": [7.0, 8.0, 9.0], "lit": expected_lit}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_lit_error(constructor: Constructor) -> None:
@@ -57,7 +61,10 @@ def test_lit_out_name(constructor: Constructor) -> None:
     df = nw.from_native(df_raw).lazy()
     result = df.with_columns(nw.lit(2))
     expected = {"a": [1, 3, 2], "literal": [2, 2, 2]}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize(
@@ -90,7 +97,10 @@ def test_lit_operation_in_select(
     df = nw.from_native(df_raw).lazy()
     result = df.select(expr.alias(col_name))
     expected = {col_name: expected_result}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize(
@@ -108,7 +118,10 @@ def test_lit_operation_in_with_columns(
     df = nw.from_native(df_raw).lazy()
     result = df.with_columns(expr.alias(col_name))
     expected = {"a": data["a"], col_name: expected_result}
-    assert_equal_data(result, expected)
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(expected, backend=result.implementation)
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.skipif(PANDAS_VERSION < PkgVersion("1.5"), reason="too old for pyarrow")
@@ -142,7 +155,12 @@ def test_null_list_lit(constructor: Constructor, request: pytest.FixtureRequest)
     dtype = nw.List(nw.Int64())
     result = nw.from_native(constructor({"a": [1]})).select(nw.lit(None, dtype))
     assert result.collect_schema() == {"literal": dtype}
-    assert_equal_data(result, {"literal": [None]})
+    if is_narwhals_lazyframe(result):
+        result = result.collect()
+    expected_frame = nw.from_dict(
+        {"literal": [None]}, schema={"literal": dtype}, backend=result.implementation
+    )
+    assert_frame_equal(result, expected_frame, check_dtypes=False)
 
 
 def test_pyarrow_lit_string() -> None:
@@ -220,10 +238,24 @@ def test_nested_structures(
     frame = nw.from_native(constructor(data))
 
     result_with_cols = frame.with_columns(expr)
-    assert_equal_data(result_with_cols, {**data, **expected_nested})
+    if is_narwhals_lazyframe(result_with_cols):
+        result_with_cols = result_with_cols.collect()
+    expected_frame = nw.from_dict(
+        {**data, **expected_nested},
+        schema=result_with_cols.collect_schema(),
+        backend=result_with_cols.implementation,
+    )
+    assert_frame_equal(result_with_cols, expected_frame, check_dtypes=False)
 
     result_select = frame.select(expr, nw.col("a"))
-    assert_equal_data(result_select, {**expected_nested, **data})
+    if is_narwhals_lazyframe(result_select):
+        result_select = result_select.collect()
+    expected_frame = nw.from_dict(
+        {**expected_nested, **data},
+        schema=result_select.collect_schema(),
+        backend=result_select.implementation,
+    )
+    assert_frame_equal(result_select, expected_frame, check_dtypes=False)
 
 
 @pytest.mark.parametrize("value", [[], (), {}])
